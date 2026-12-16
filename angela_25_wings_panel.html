@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ANGELA • 25 HOLY WINGS SANCTUARY</title>
+<style>
+  :root {
+    --bg-0: #000000;
+    --bg-1: #05070c;
+    --card: rgba(10, 15, 26, 0.9);
+    --line: rgba(158, 222, 255, 0.22);
+    --glow: rgba(182, 236, 255, 0.35);
+    --text: #f4faff;
+    --muted: #96b3cc;
+    --wing: #a9e4ff;
+    --gold: #ffe7a6;
+    --ok: #5ef2b6;
+    --warn: #ffd166;
+    --bad: #ff6b8b;
+  }
+
+  * {
+    box-sizing: border-box;
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    background: #000000;
+    overflow-x: hidden;
+  }
+
+  body.unlocked {
+    background:
+      radial-gradient(circle at 50% -12%, rgba(169, 228, 255, 0.16), transparent 55%),
+      linear-gradient(180deg, var(--bg-0), var(--bg-1));
+  }
+
+  .wings-bg {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.18;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body:not(.unlocked) .wings-bg {
+    display: none;
+  }
+
+  .wings-svg {
+    width: min(94vw, 1020px);
+    height: auto;
+    filter: drop-shadow(0 0 28px var(--glow));
+    animation: wingFloat 6.5s ease-in-out infinite;
+  }
+
+  @keyframes wingFloat {
+    0%, 100% { transform: translateY(0px) scale(1); }
+    50% { transform: translateY(-10px) scale(1.015); }
+  }
+
+  /* شاشة الدخول البسيطة: خلفية سوداء وفي الوسط فقط */
+  .lock-screen {
+    position: fixed;
+    inset: 0;
+    background: #000000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+  }
+
+  .center-gate {
+    width: 100%;
+    max-width: 340px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+  }
+
+  .gate-prompt {
+    color: #ffffff;
+    font-size: 20px;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .gate-input {
+    width: 100%;
+    background: #0d0f14;
+    border: 1px solid #2b3140;
+    border-radius: 10px;
+    color: #ffffff;
+    padding: 12px 14px;
+    font-size: 15px;
+    text-align: center;
+    outline: none;
+  }
+
+  .gate-input:focus {
+    border-color: #ffffff;
+  }
+
+  .gate-enter-btn {
+    width: 100%;
+    background: #ffffff;
+    color: #000000;
+    border: none;
+    border-radius: 10px;
+    padding: 11px 18px;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .gate-enter-btn:hover {
+    background: #e5e5e5;
+  }
+
+  .gate-err {
+    color: #ff6b8b;
+    font-size: 13px;
+    min-height: 18px;
+  }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 18px 14px 70px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(169, 228, 255, 0.08);
+    color: var(--wing);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  input, textarea {
+    width: 100%;
+    background: rgba(4, 8, 16, 0.88);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    color: var(--text);
+    padding: 10px 13px;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  input:focus, textarea:focus {
+    border-color: var(--wing);
+    box-shadow: 0 0 0 3px rgba(169, 228, 255, 0.16);
+  }
+
+  textarea {
+    min-height: 92px;
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px;
+  }
+
+  .wing-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border: 1px solid rgba(196, 239, 255, 0.48);
+    background: linear-gradient(135deg, rgba(169, 228, 255, 0.24), rgba(18, 33, 60, 0.94));
+    color: var(--text);
+    font-weight: 700;
+    font-size: 13px;
+    padding: 10px 18px;
+    border-radius: 3px 24px 3px 24px;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 0 14px rgba(169, 228, 255, 0.18);
+    transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+
+  .wing-btn:hover {
+    transform: translateY(-2px) scale(1.02);
+    border-color: var(--gold);
+  }
+
+  .wing-btn.sm {
+    padding: 6px 12px;
+    font-size: 11.5px;
+    border-radius: 3px 16px 3px 16px;
+  }
+
+  .wing-btn.on {
+    border-color: rgba(94, 242, 182, 0.65);
+    background: linear-gradient(135deg, rgba(94, 242, 182, 0.24), rgba(10, 42, 36, 0.94));
+    color: var(--ok);
+  }
+
+  .wing-btn.off {
+    border-color: rgba(255, 107, 139, 0.65);
+    background: linear-gradient(135deg, rgba(255, 107, 139, 0.22), rgba(46, 12, 24, 0.94));
+    color: var(--bad);
+  }
+
+  .wing-btn.danger {
+    border-color: rgba(255, 107, 139, 0.55);
+    background: linear-gradient(135deg, rgba(255, 107, 139, 0.2), rgba(40, 12, 22, 0.94));
+  }
+
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    backdrop-filter: blur(14px);
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .stat-card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 14px 16px;
+  }
+
+  .stat-label {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+
+  .stat-val {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--gold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+
+  .card h2 {
+    margin: 0 0 12px;
+    font-size: 17px;
+    color: var(--wing);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+    align-items: center;
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(169, 228, 255, 0.12);
+    border: 1px solid var(--line);
+    font-size: 12px;
+  }
+
+  .chip button {
+    background: none;
+    border: none;
+    color: var(--bad);
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0 2px;
+  }
+
+  .slots-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 12px;
+  }
+
+  .slot-card {
+    background: rgba(5, 10, 20, 0.82);
+    border: 1px solid rgba(158, 222, 255, 0.18);
+    border-radius: 18px;
+    padding: 12px;
+  }
+
+  .slot-card.active {
+    border-color: rgba(94, 242, 182, 0.6);
+  }
+
+  .slot-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 13px;
+    font-weight: 800;
+  }
+
+  .log-box {
+    background: rgba(4, 7, 14, 0.92);
+    border: 1px solid rgba(158, 222, 255, 0.18);
+    border-radius: 16px;
+    padding: 12px;
+    max-height: 230px;
+    overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+  }
+
+  .log-item {
+    padding: 6px 8px;
+    border-bottom: 1px dashed rgba(158, 222, 255, 0.12);
+    line-height: 1.5;
+  }
+
+  .log-item:last-child { border-bottom: none; }
+  .log-err { color: var(--bad); }
+  .log-ok { color: var(--ok); }
+
+  .toast {
+    position: fixed;
+    bottom: 18px;
+    left: 18px;
+    z-index: 120;
+    background: rgba(9, 18, 35, 0.96);
+    border: 1px solid var(--wing);
+    color: var(--text);
+    padding: 11px 16px;
+    border-radius: 16px;
+    font-size: 13px;
+    display: none;
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="wings-bg" aria-hidden="true">
+    <svg class="wings-svg" viewBox="0 0 1000 420" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M485 210 C350 95, 165 65, 35 125 C120 140, 175 165, 220 190 C125 185, 65 205, 20 245 C115 245, 180 255, 240 275 C155 285, 105 310, 75 345 C185 320, 315 285, 485 225 Z" fill="url(#angelWingGrad)" />
+      <path d="M515 210 C650 95, 835 65, 965 125 C880 140, 825 165, 780 190 C875 185, 935 205, 980 245 C885 245, 820 255, 760 275 C845 285, 895 310, 925 345 C815 320, 685 285, 515 225 Z" fill="url(#angelWingGrad)" />
+      <defs>
+        <linearGradient id="angelWingGrad" x1="0" y1="0" x2="1000" y2="420" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92" />
+          <stop offset="55%" stop-color="#a9e4ff" stop-opacity="0.58" />
+          <stop offset="100%" stop-color="#ffe7a6" stop-opacity="0.28" />
+        </linearGradient>
+      </defs>
+    </svg>
+  </div>
+
+  <!-- شاشة الدخول: خلفية سوداء وفي الوسط كلمة ادخل كلمة سر، حقل الإدخال، وزر دخول -->
+  <div id="lockScreen" class="lock-screen">
+    <div class="center-gate">
+      <p class="gate-prompt">ادخل كلمة سر</p>
+      <input id="passInput" class="gate-input" type="password" placeholder="أول يحط كلمة سر" autocomplete="current-password" />
+      <button id="unlockBtn" class="gate-enter-btn" type="button">دخول</button>
+      <div id="lockMsg" class="gate-err"></div>
+    </div>
+  </div>
+
+  <!-- الواجهة الكاملة -->
+  <div id="appScreen" class="wrap hidden">
+    <div class="topbar">
+      <div>
+        <div class="badge" style="margin-bottom:4px;">✦ CELESTIAL BOT COMMAND CENTER ✦</div>
+        <div style="font-size:21px; font-weight:800;">𓆩 ANGELA • 25 HOLY WINGS 𓆪</div>
+      </div>
+      <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
+        <button id="masterPowerBtn" class="wing-btn on">⚡ تشغيل البوت: مفعل</button>
+        <button id="saveBtn" class="wing-btn">🪽 حفظ الكل</button>
+        <button id="exportBtn" class="wing-btn sm">📤 تصدير JSON</button>
+        <button id="lockBtn" class="wing-btn danger sm">🔒 قفل</button>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">⏱️ مدة تشغيل الواجهة</div>
+        <div id="uptimeVal" class="stat-val">00:00:00</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">🚪 إجمالي محاولات الدخول</div>
+        <div id="loginAttemptsVal" class="stat-val">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">⚠️ محاولات فاشلة</div>
+        <div id="failedAttemptsVal" class="stat-val" style="color:var(--bad);">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">🪽 الحسابات المفعلة (من 25)</div>
+        <div id="activeWingsVal" class="stat-val" style="color:var(--ok);">0 / 25</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">🛑 عدد الأخطاء المسجلة</div>
+        <div id="errorsCountVal" class="stat-val" style="color:var(--warn);">0</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card" style="margin-bottom:0;">
+        <h2>👑 خانة المطورين (Developers)</h2>
+        <div class="row">
+          <input id="devInput" type="text" placeholder="اكتب معرف المطور (UID)..." />
+          <button id="addDevBtn" class="wing-btn sm">➕ إضافة</button>
+        </div>
+        <div id="devChips" class="chips"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:0;">
+        <h2>🛡️ خانة الأدمن (Admins)</h2>
+        <div class="row">
+          <input id="adminInput" type="text" placeholder="اكتب معرف الأدمن (UID)..." />
+          <button id="addAdminBtn" class="wing-btn sm">➕ إضافة</button>
+        </div>
+        <div id="adminChips" class="chips"></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card" style="margin-bottom:0;">
+        <h2>
+          <span>🚪 سجل من حاول الدخول</span>
+          <button id="clearLoginsBtn" class="wing-btn sm danger">مسح السجل</button>
+        </h2>
+        <div id="loginLogBox" class="log-box"></div>
+      </div>
+
+      <div class="card" style="margin-bottom:0;">
+        <h2>
+          <span>🛑 مربع الأخطاء (Errors)</span>
+          <div style="display:flex; gap:6px;">
+            <button id="testErrBtn" class="wing-btn sm">إضافة خطأ</button>
+            <button id="clearErrBtn" class="wing-btn sm danger">مسح الأخطاء</button>
+          </div>
+        </h2>
+        <div id="errorLogBox" class="log-box"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>🪽 25 مكان كوكيز مستقل (كل كوكيز منفصل عن الآخر بعلامته وزر تفعيله)</span>
+        <div style="display:flex; gap:8px;">
+          <button id="enableAllBtn" class="wing-btn sm on">تفعيل الكل</button>
+          <button id="disableAllBtn" class="wing-btn sm off">إيقاف الكل</button>
+        </div>
+      </h2>
+      <div id="wings25Grid" class="slots-grid"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+<script>
+(function() {
+  const ACCEPTED_KEYS = new Set([
+    "curse",
+    "𝙘𝙪𝙧𝙨𝙚",
+    "𝒄𝒖𝒓𝒔𝒆",
+    "𝔟𝔟"
+  ]);
+  const STORAGE_KEY = "ANGELA_25_WINGS_STATE_V2";
+  const sessionStart = Date.now();
+
+  const $ = (id) => document.getElementById(id);
+
+  
+  function simplifyKey(str) {
+    return Array.from(String(str || "").normalize("NFKC"))
+      .map(ch => {
+        const cp = ch.codePointAt(0);
+        // تحويل أحرف Mathematical Bold Italic (U+1D468..U+1D49B) إلى ASCII
+        if (cp >= 0x1D468 && cp <= 0x1D481) return String.fromCharCode(65 + (cp - 0x1D468));
+        if (cp >= 0x1D482 && cp <= 0x1D49B) return String.fromCharCode(97 + (cp - 0x1D482));
+        return ch;
+      })
+      .join("")
+      .replace(/[\s\u200B-\u200D\uFEFF]/g, "")
+      .toLowerCase();
+  }
+
+  function normalizeSecret(val) {
+    return String(val || "").trim().replace(/\s+/g, " ").toLowerCase();
+  }
+
+  function nowTime() {
+    return new Date().toLocaleTimeString("ar-EG", { hour12: false });
+  }
+
+  function defaultState() {
+    const wings = Array.from({ length: 25 }, (_, i) => ({
+      id: i + 1,
+      name: i === 0 ? "ANGEL-CORE" : `WING-${String(i + 1).padStart(2, "0")}`,
+      tag: i === 0 ? "𓆩 ANGELA 𓆪" : "",
+      enabled: false,
+      cookies: ""
+    }));
+    return {
+      botPower: true,
+      developers: [],
+      admins: [],
+      loginAttemptsTotal: 0,
+      loginAttemptsFailed: 0,
+      loginLogs: [],
+      errorLogs: [],
+      wings
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      const base = defaultState();
+      const mergedWings = Array.from({ length: 25 }, (_, i) => {
+        const w = Array.isArray(parsed.wings) ? parsed.wings[i] : null;
+        return {
+          id: i + 1,
+          name: (w && typeof w.name === "string") ? w.name : base.wings[i].name,
+          tag: (w && typeof w.tag === "string") ? w.tag : "",
+          enabled: Boolean(w && w.enabled),
+          cookies: (w && typeof w.cookies === "string") ? w.cookies : ""
+        };
+      });
+      return {
+        botPower: typeof parsed.botPower === "boolean" ? parsed.botPower : true,
+        developers: Array.isArray(parsed.developers) ? parsed.developers.map(String) : [],
+        admins: Array.isArray(parsed.admins) ? parsed.admins.map(String) : [],
+        loginAttemptsTotal: Number(parsed.loginAttemptsTotal) || 0,
+        loginAttemptsFailed: Number(parsed.loginAttemptsFailed) || 0,
+        loginLogs: Array.isArray(parsed.loginLogs) ? parsed.loginLogs : [],
+        errorLogs: Array.isArray(parsed.errorLogs) ? parsed.errorLogs : [],
+        wings: mergedWings
+      };
+    } catch (_) {
+      return defaultState();
+    }
+  }
+
+  let state = loadState();
+
+  function persist(silent) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (!silent) showToast("🪽 تم حفظ جميع البيانات بنجاح");
+    } catch (err) {
+      pushError("فشل حفظ البيانات محلياً: " + err.message);
+    }
+  }
+
+  function showToast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => { t.style.display = "none"; }, 2600);
+  }
+
+  function pushError(msg) {
+    state.errorLogs.unshift({ time: nowTime(), text: String(msg) });
+    if (state.errorLogs.length > 100) state.errorLogs.length = 100;
+    persist(true);
+    renderErrors();
+    renderStats();
+  }
+
+  function recordLoginAttempt(success, enteredPass) {
+    state.loginAttemptsTotal += 1;
+    if (!success) state.loginAttemptsFailed += 1;
+    const ua = navigator.userAgent.split(")").pop()?.trim() || "متصفح";
+    state.loginLogs.unshift({
+      time: nowTime(),
+      ok: success,
+      detail: success
+        ? `دخول ناجح (${ua})`
+        : `محاولة دخول فاشلة — كلمة مدخلة: "${enteredPass || "فارغة"}" (${ua})`
+    });
+    if (state.loginLogs.length > 100) state.loginLogs.length = 100;
+    persist(true);
+  }
+
+  function formatUptime(ms) {
+    const totalSec = Math.floor(ms / 1000);
+    const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+    const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+    const s = String(totalSec % 60).padStart(2, "0");
+    return `${h}:${m}:${s}`;
+  }
+
+  function renderStats() {
+    $("uptimeVal").textContent = formatUptime(Date.now() - sessionStart);
+    $("loginAttemptsVal").textContent = String(state.loginAttemptsTotal);
+    $("failedAttemptsVal").textContent = String(state.loginAttemptsFailed);
+    const activeCount = state.wings.filter((w) => w.enabled).length;
+    $("activeWingsVal").textContent = `${activeCount} / 25`;
+    $("errorsCountVal").textContent = String(state.errorLogs.length);
+  }
+
+  function renderChips(elId, list, key) {
+    const box = $(elId);
+    box.innerHTML = "";
+    list.forEach((uid) => {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      chip.innerHTML = `<span>${uid}</span><button title="حذف">✕</button>`;
+      chip.querySelector("button").onclick = () => {
+        state[key] = state[key].filter((x) => x !== uid);
+        renderChips(elId, state[key], key);
+        persist(true);
+      };
+      box.appendChild(chip);
+    });
+  }
+
+  function renderLogins() {
+    const box = $("loginLogBox");
+    if (!state.loginLogs.length) {
+      box.innerHTML = `<div class="log-item" style="color:var(--muted);">لا توجد محاولات مسجلة بعد.</div>`;
+      return;
+    }
+    box.innerHTML = state.loginLogs
+      .map((item) => `<div class="log-item ${item.ok ? "log-ok" : "log-err"}">[${item.time}] ${item.detail}</div>`)
+      .join("");
+  }
+
+  function renderErrors() {
+    const box = $("errorLogBox");
+    if (!state.errorLogs.length) {
+      box.innerHTML = `<div class="log-item log-ok">لا توجد أخطاء مسجلة حالياً.</div>`;
+      return;
+    }
+    box.innerHTML = state.errorLogs
+      .map((item) => `<div class="log-item log-err">[${item.time}] ${item.text}</div>`)
+      .join("");
+  }
+
+  function renderWings() {
+    const grid = $("wings25Grid");
+    grid.innerHTML = "";
+    state.wings.forEach((w, idx) => {
+      const card = document.createElement("div");
+      card.className = "slot-card" + (w.enabled ? " active" : "");
+      card.innerHTML = `
+        <div class="slot-top">
+          <span>🪽 كوكيز #${String(w.id).padStart(2, "0")}</span>
+          <button type="button" class="wing-btn sm ${w.enabled ? "on" : "off"}" data-toggle="${idx}">
+            ${w.enabled ? "✓ مفعل" : "○ متوقف"}
+          </button>
+        </div>
+        <div class="row">
+          <input type="text" placeholder="اسم الحساب..." value="${w.name.replace(/"/g, "&quot;")}" data-field="name" />
+          <input type="text" placeholder="علامة مستقلة..." value="${w.tag.replace(/"/g, "&quot;")}" data-field="tag" />
+        </div>
+        <textarea placeholder="كوكيز الحساب #${w.id} المستقلة..." data-field="cookies">${w.cookies}</textarea>
+      `;
+
+      card.querySelector("[data-toggle]").onclick = () => {
+        state.wings[idx].enabled = !state.wings[idx].enabled;
+        renderWings();
+        renderStats();
+        persist(true);
+        showToast(
+          state.wings[idx].enabled
+            ? `🪽 تم تفعيل كوكيز #${w.id} (${w.name})`
+            : `🌑 تم إيقاف كوكيز #${w.id} (${w.name})`
+        );
+      };
+
+      card.querySelectorAll("[data-field]").forEach((el) => {
+        el.addEventListener("input", () => {
+          state.wings[idx][el.dataset.field] = el.value;
+        });
+      });
+
+      grid.appendChild(card);
+    });
+  }
+
+  function renderPower() {
+    const btn = $("masterPowerBtn");
+    if (state.botPower) {
+      btn.className = "wing-btn on";
+      btn.textContent = "⚡ تشغيل البوت: مفعل";
+    } else {
+      btn.className = "wing-btn off";
+      btn.textContent = "🌑 تشغيل البوت: متوقف";
+    }
+  }
+
+  function openDashboard() {
+    document.body.classList.add("unlocked");
+    $("lockScreen").classList.add("hidden");
+    $("appScreen").classList.remove("hidden");
+    renderPower();
+    renderStats();
+    renderChips("devChips", state.developers, "developers");
+    renderChips("adminChips", state.admins, "admins");
+    renderLogins();
+    renderErrors();
+    renderWings();
+  }
+
+  $("unlockBtn").onclick = () => {
+    const val = $("passInput").value;
+    const cleanVal = String(val || "").trim().toLowerCase();
+    const simplified = simplifyKey(val);
+    if (
+      ACCEPTED_KEYS.has(cleanVal) ||
+      ACCEPTED_KEYS.has(simplified) ||
+      normalizeSecret(val) === "curse" ||
+      simplified === "curse"
+    ) {
+      recordLoginAttempt(true, val);
+      $("lockMsg").textContent = "";
+      openDashboard();
+      showToast("✦ تم الدخول بنجاح ✦");
+    } else {
+      recordLoginAttempt(false, val);
+      $("lockMsg").textContent = "كلمة سر خطأ";
+    }
+  };
+
+  $("passInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("unlockBtn").click();
+  });
+
+  $("lockBtn").onclick = () => {
+    document.body.classList.remove("unlocked");
+    $("appScreen").classList.add("hidden");
+    $("lockScreen").classList.remove("hidden");
+    $("passInput").value = "";
+    $("lockMsg").textContent = "";
+  };
+
+  $("masterPowerBtn").onclick = () => {
+    state.botPower = !state.botPower;
+    renderPower();
+    persist(true);
+    showToast(state.botPower ? "⚡ تم تشغيل البوت" : "🌑 تم إيقاف البوت");
+  };
+
+  $("addDevBtn").onclick = () => {
+    const uid = $("devInput").value.trim();
+    if (!uid) return;
+    if (!state.developers.includes(uid)) state.developers.push(uid);
+    $("devInput").value = "";
+    renderChips("devChips", state.developers, "developers");
+    persist(true);
+  };
+
+  $("addAdminBtn").onclick = () => {
+    const uid = $("adminInput").value.trim();
+    if (!uid) return;
+    if (!state.admins.includes(uid)) state.admins.push(uid);
+    $("adminInput").value = "";
+    renderChips("adminChips", state.admins, "admins");
+    persist(true);
+  };
+
+  $("clearLoginsBtn").onclick = () => {
+    state.loginLogs = [];
+    state.loginAttemptsTotal = 0;
+    state.loginAttemptsFailed = 0;
+    renderLogins();
+    renderStats();
+    persist(true);
+  };
+
+  $("testErrBtn").onclick = () => {
+    pushError("خطأ تجريبي: فشل التحقق من جلسة أحد الكوكيز.");
+  };
+
+  $("clearErrBtn").onclick = () => {
+    state.errorLogs = [];
+    renderErrors();
+    renderStats();
+    persist(true);
+  };
+
+  $("enableAllBtn").onclick = () => {
+    state.wings.forEach((w) => { w.enabled = true; });
+    renderWings();
+    renderStats();
+    persist(true);
+    showToast("🪽 تم تفعيل جميع الـ 25 كوكيز");
+  };
+
+  $("disableAllBtn").onclick = () => {
+    state.wings.forEach((w) => { w.enabled = false; });
+    renderWings();
+    renderStats();
+    persist(true);
+    showToast("🌑 تم إيقاف جميع الـ 25 كوكيز");
+  };
+
+  $("saveBtn").onclick = () => persist(false);
+
+  $("exportBtn").onclick = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "angela-25-wings-backup.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("📤 تم تصدير النسخة الاحتياطية JSON");
+  };
+
+  window.addEventListener("error", (ev) => {
+    pushError(ev.message || "خطأ غير متوقع في الواجهة");
+  });
+
+  setInterval(() => {
+    if (!$("appScreen").classList.contains("hidden")) {
+      renderStats();
+    }
+  }, 1000);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+node_modules/
+.env
+.env.*
+config.js
+appstate.json
+appstate*.json
+cookies*.json
+data/
+dm_contacts.json
+zettsu_config.json
+*.log
+*.tmp
+*.bak
+*.backup*
+*.before-*
