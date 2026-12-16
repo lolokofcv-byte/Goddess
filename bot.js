@@ -486,7 +486,7 @@ async function startBot() {
     }
   } catch (err) {
     console.error("تعذر تحميل جلسة Messenger. أضف APPSTATE_JSON في إعدادات الاستضافة أو appstate.json محلياً.");
-    process.exit(1);
+    return;
   }
 
   loadDB();
@@ -558,6 +558,19 @@ process.on("uncaughtException", err => {
 
 process.on("unhandledRejection", err => {
   console.error("[PROMISE]", err && (err.message || err));
+});
+
+// خادم الواجهة: يقدّم لوحة التحكم على PORT (Railway) أو 8080.
+require("http").createServer((req, res) => {
+  const url = (req.url || "/").split("?")[0];
+  if (url === "/health") { res.writeHead(200); return res.end("ok"); }
+  fs.readFile(path.join(__dirname, "angela_25_wings_panel.html"), (e, data) => {
+    if (e) { res.writeHead(500); return res.end("panel missing"); }
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(data);
+  });
+}).listen(process.env.PORT || 8080, "0.0.0.0", () => {
+  console.log("Panel listening on", process.env.PORT || 8080);
 });
 
 startBot();
