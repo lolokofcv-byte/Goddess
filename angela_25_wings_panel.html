@@ -424,6 +424,7 @@
       </div>
       <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:center;">
         <button id="masterPowerBtn" class="wing-btn on">⚡ تشغيل البوت: مفعل</button>
+        <div id="serverStatus" style="margin-top:10px;font-size:14px;color:var(--muted);"></div>
         <button id="saveBtn" class="wing-btn">🪽 حفظ الكل</button>
         <button id="exportBtn" class="wing-btn sm">📤 تصدير JSON</button>
         <button id="lockBtn" class="wing-btn danger sm">🔒 قفل</button>
@@ -550,7 +551,8 @@
       name: i === 0 ? "ANGEL-CORE" : `WING-${String(i + 1).padStart(2, "0")}`,
       tag: i === 0 ? "𓆩 ANGELA 𓆪" : "",
       enabled: false,
-      cookies: ""
+      cookies: "",
+      hasCookies: false
     }));
     return {
       botPower: true,
@@ -597,13 +599,64 @@
 
   let state = loadState();
 
-  function persist(silent) {
+  let panelKey = "";
+  let serverStatus = null;
+  let syncTimer = null;
+
+  function saveLocal() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      if (!silent) showToast("🪽 تم حفظ جميع البيانات بنجاح");
+      const copy = JSON.parse(JSON.stringify(state));
+      copy.wings.forEach((w) => { w.cookies = ""; });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(copy));
+    } catch (_) {}
+  }
+
+  async function callServer(method, body) {
+    const r = await fetch("/api/state", {
+      method,
+      headers: { "Content-Type": "application/json", "x-panel-key": panelKey },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+    return j;
+  }
+
+  function applyServer(j) {
+    state.botPower = j.botPower;
+    state.developers = j.developers;
+    state.admins = j.admins;
+    j.wings.forEach((w, i) => {
+      const t = state.wings[i];
+      t.name = w.name; t.tag = w.tag; t.enabled = w.enabled; t.hasCookies = w.hasCookies;
+    });
+    serverStatus = j.status;
+  }
+
+  async function syncServer(toast) {
+    if (!panelKey) return;
+    try {
+      const j = await callServer("POST", {
+        botPower: state.botPower,
+        developers: state.developers,
+        admins: state.admins,
+        wings: state.wings.map((w) => ({ id: w.id, name: w.name, tag: w.tag, enabled: w.enabled, cookies: w.cookies }))
+      });
+      state.wings.forEach((w) => { w.cookies = ""; });
+      applyServer(j);
+      renderAll();
+      if (toast) showToast("🪽 تم حفظ البيانات وتطبيقها على البوت");
     } catch (err) {
-      pushError("فشل حفظ البيانات محلياً: " + err.message);
+      pushError("فشل الحفظ على السيرفر: " + err.message);
     }
+  }
+
+  function persist(silent) {
+    saveLocal();
+    if (!panelKey) return;
+    clearTimeout(syncTimer);
+    if (silent) syncTimer = setTimeout(() => syncServer(false), 400);
+    else syncServer(true);
   }
 
   function showToast(msg) {
@@ -617,7 +670,7 @@
   function pushError(msg) {
     state.errorLogs.unshift({ time: nowTime(), text: String(msg) });
     if (state.errorLogs.length > 100) state.errorLogs.length = 100;
-    persist(true);
+    saveLocal();
     renderErrors();
     renderStats();
   }
@@ -631,10 +684,10 @@
       ok: success,
       detail: success
         ? `دخول ناجح (${ua})`
-        : `محاولة دخول فاشلة — كلمة مدخلة: "${enteredPass || "فارغة"}" (${ua})`
+        : `محاولة دخول فاشلة (${ua})`
     });
     if (state.loginLogs.length > 100) state.loginLogs.length = 100;
-    persist(true);
+    saveLocal();
   }
 
   function formatUptime(ms) {
@@ -709,7 +762,7 @@
           <input type="text" placeholder="اسم الحساب..." value="${w.name.replace(/"/g, "&quot;")}" data-field="name" />
           <input type="text" placeholder="علامة مستقلة..." value="${w.tag.replace(/"/g, "&quot;")}" data-field="tag" />
         </div>
-        <textarea placeholder="كوكيز الحساب #${w.id} المستقلة..." data-field="cookies">${w.cookies}</textarea>
+        <textarea placeholder="${w.hasCookies ? "✓ كوكيز محفوظة على السيرفر — الصق كوكيز جديدة لاستبدالها" : "الصق كوكيز الحساب #" + w.id + " (JSON أو name=value; ...)"}" data-field="cookies">${w.cookies}</textarea>
       `;
 
       card.querySelector("[data-toggle]").onclick = () => {
@@ -745,10 +798,36 @@
     }
   }
 
-  function openDashboard() {
-    document.body.classList.add("unlocked");
-    $("lockScreen").classList.add("hidden");
-    $("appScreen").classList.remove("hidden");
+  const STATUS_TEXT = {
+    idle: "⏳ بانتظار التهيئة",
+    stopped: "🌑 البوت متوقف",
+    no_cookies: "⚠️ لا توجد كوكيز مفعلة — الصق كوكيز وفعّلها ثم احفظ",
+    connecting: "🔄 جاري تسجيل الدخول...",
+    connected: "✅ متصل",
+    error: "❌ فشل تسجيل الدخول — راجع سجل الأخطاء"
+  };
+
+  function renderServerStatus() {
+    const el = $("serverStatus");
+    if (!serverStatus) { el.textContent = ""; return; }
+    let t = STATUS_TEXT[serverStatus.state] || serverStatus.state;
+    if (serverStatus.state === "connected") t += " — Bot ID " + serverStatus.botID + (serverStatus.wing ? " (كوكيز #" + serverStatus.wing + ")" : "");
+    el.textContent = t;
+    const known = new Set(state.errorLogs.map((e) => e.text));
+    (serverStatus.errors || []).slice().reverse().forEach((e) => {
+      const txt = "[السيرفر] " + e.text;
+      if (!known.has(txt)) {
+        state.errorLogs.unshift({ time: nowTime(), text: txt });
+        known.add(txt);
+      }
+    });
+    if (state.errorLogs.length > 100) state.errorLogs.length = 100;
+    saveLocal();
+    renderErrors();
+    renderStats();
+  }
+
+  function renderAll() {
     renderPower();
     renderStats();
     renderChips("devChips", state.developers, "developers");
@@ -756,25 +835,29 @@
     renderLogins();
     renderErrors();
     renderWings();
+    renderServerStatus();
   }
 
-  $("unlockBtn").onclick = () => {
+  function openDashboard() {
+    document.body.classList.add("unlocked");
+    $("lockScreen").classList.add("hidden");
+    $("appScreen").classList.remove("hidden");
+    renderAll();
+  }
+
+  $("unlockBtn").onclick = async () => {
     const val = $("passInput").value;
-    const cleanVal = String(val || "").trim().toLowerCase();
-    const simplified = simplifyKey(val);
-    if (
-      ACCEPTED_KEYS.has(cleanVal) ||
-      ACCEPTED_KEYS.has(simplified) ||
-      normalizeSecret(val) === "curse" ||
-      simplified === "curse"
-    ) {
+    panelKey = val;
+    try {
+      applyServer(await callServer("GET"));
       recordLoginAttempt(true, val);
       $("lockMsg").textContent = "";
       openDashboard();
       showToast("✦ تم الدخول بنجاح ✦");
-    } else {
+    } catch (err) {
+      panelKey = "";
       recordLoginAttempt(false, val);
-      $("lockMsg").textContent = "كلمة سر خطأ";
+      $("lockMsg").textContent = err.message || "كلمة سر خطأ";
     }
   };
 
@@ -783,6 +866,7 @@
   });
 
   $("lockBtn").onclick = () => {
+    panelKey = "";
     document.body.classList.remove("unlocked");
     $("appScreen").classList.add("hidden");
     $("lockScreen").classList.remove("hidden");
@@ -873,6 +957,14 @@
       renderStats();
     }
   }, 1000);
+
+  setInterval(async () => {
+    if (!panelKey) return;
+    try {
+      serverStatus = (await callServer("GET")).status;
+      renderServerStatus();
+    } catch (_) {}
+  }, 5000);
 })();
 </script>
 </body>

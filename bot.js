@@ -2,6 +2,8 @@
 
 const fs = require("fs");
 const path = require("path");
+const http = require("http");
+const crypto = require("crypto");
 const { login } = require("ws3-fca");
 
 require("dotenv").config();
@@ -16,6 +18,28 @@ const CHECK_INTERVAL = CONFIG.protectionCheckInterval || 1000;
 
 let api;
 let botID;
+const PANEL_FILE = path.join(path.dirname(DB_FILE), "panel.json");
+const PANEL_PASSWORD = process.env.PANEL_PASSWORD || "curse";
+let panel = defaultPanel();
+const status = { state: "idle", botID: null, wing: null, errors: [] };
+let sessionGen = 0;
+let stopListener = null;
+let protectionTimer = null;
+
+function defaultPanel() {
+  return {
+    botPower: true,
+    developers: [],
+    admins: [],
+    wings: Array.from({ length: 25 }, (_, i) => ({
+      id: i + 1,
+      name: i === 0 ? "ANGEL-CORE" : "WING-" + String(i + 1).padStart(2, "0"),
+      tag: "",
+      enabled: false,
+      cookies: ""
+    }))
+  };
+}
 let startedAt = Date.now();
 let db = {
   admins: [],
@@ -58,11 +82,11 @@ function uniquePush(list, id) {
 }
 
 function isDeveloper(id) {
-  return db.developers.includes(String(id));
+  return db.developers.includes(String(id)) || panel.developers.includes(String(id));
 }
 
 function isAdmin(id) {
-  return db.admins.includes(String(id));
+  return db.admins.includes(String(id)) || panel.admins.includes(String(id));
 }
 
 function isPrivileged(id) {
@@ -318,6 +342,7 @@ async function handleAdminCommand(command, args, event) {
 }
 
 async function handleMessage(event) {
+  if (!panel.botPower) return;
   if (!event || !event.threadID || !event.senderID) return;
   if (!["message", "message_reply"].includes(event.type)) return;
 
@@ -469,30 +494,120 @@ async function checkProtections() {
   }
 }
 
-async function startBot() {
-  let appState;
 
+// ---------- لوحة التحكم + إدارة الجلسة ----------
+
+function pushError(msg) {
+  const text = String(msg);
+  console.error("[PANEL]", text);
+  status.errors.unshift({ time: new Date().toISOString(), text });
+  if (status.errors.length > 50) status.errors.length = 50;
+}
+
+function loadPanel() {
+  const base = defaultPanel();
   try {
-    if (process.env.APPSTATE_JSON) {
-      appState = JSON.parse(process.env.APPSTATE_JSON);
-    } else if (fs.existsSync(APPSTATE)) {
-      appState = JSON.parse(fs.readFileSync(APPSTATE, "utf8"));
-    } else {
-      throw new Error("APPSTATE_MISSING");
-    }
-
-    if (!Array.isArray(appState) || !appState.length) {
-      throw new Error("Invalid appstate format");
+    if (fs.existsSync(PANEL_FILE)) {
+      const p = JSON.parse(fs.readFileSync(PANEL_FILE, "utf8"));
+      base.botPower = p.botPower !== false;
+      base.developers = getIDs(p.developers);
+      base.admins = getIDs(p.admins);
+      base.wings = base.wings.map((w, i) => Object.assign(w, p.wings && p.wings[i] ? {
+        name: String(p.wings[i].name || w.name),
+        tag: String(p.wings[i].tag || ""),
+        enabled: Boolean(p.wings[i].enabled),
+        cookies: String(p.wings[i].cookies || "")
+      } : {}));
     }
   } catch (err) {
-    console.error("تعذر تحميل جلسة Messenger. أضف APPSTATE_JSON في إعدادات الاستضافة أو appstate.json محلياً.");
-    return;
+    pushError("تعذر قراءة panel.json: " + err.message);
+  }
+  panel = base;
+}
+
+function savePanel() {
+  fs.mkdirSync(path.dirname(PANEL_FILE), { recursive: true });
+  const temp = PANEL_FILE + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(panel, null, 2));
+  fs.renameSync(temp, PANEL_FILE);
+}
+
+// يقبل مصفوفة JSON (appstate) أو نص "name=value; name2=value2".
+function parseCookies(text) {
+  text = String(text || "").trim();
+  if (!text) return null;
+
+  let arr = null;
+  if (text[0] === "[" || text[0] === "{") {
+    const parsed = JSON.parse(text);
+    arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.cookies) ? parsed.cookies : null);
+  } else {
+    arr = text.split(";").map(p => p.trim()).filter(Boolean).map(p => {
+      const idx = p.indexOf("=");
+      return idx > 0 ? { key: p.slice(0, idx).trim(), value: p.slice(idx + 1).trim() } : null;
+    }).filter(Boolean);
   }
 
-  loadDB();
+  if (!Array.isArray(arr) || !arr.length) throw new Error("صيغة الكوكيز غير صالحة");
+
+  const out = arr.map(c => ({
+    key: c.key || c.name,
+    value: c.value,
+    domain: c.domain || "facebook.com",
+    path: c.path || "/",
+    hostOnly: c.hostOnly || false,
+    creation: c.creation || new Date().toISOString(),
+    lastAccessed: c.lastAccessed || new Date().toISOString()
+  })).filter(c => c.key && c.value !== undefined);
+
+  if (!out.some(c => c.key === "c_user") || !out.some(c => c.key === "xs")) {
+    throw new Error("الكوكيز ناقصة: لازم تحتوي c_user و xs");
+  }
+  return out;
+}
+
+function pickAppState() {
+  for (const w of panel.wings) {
+    if (!w.enabled || !w.cookies.trim()) continue;
+    try {
+      return { appState: parseCookies(w.cookies), wing: w };
+    } catch (err) {
+      pushError("كوكيز #" + w.id + " (" + w.name + "): " + err.message);
+    }
+  }
+
+  try {
+    if (process.env.APPSTATE_JSON) return { appState: JSON.parse(process.env.APPSTATE_JSON), wing: null };
+    if (fs.existsSync(APPSTATE)) return { appState: JSON.parse(fs.readFileSync(APPSTATE, "utf8")), wing: null };
+  } catch (err) {
+    pushError("APPSTATE غير صالح: " + err.message);
+  }
+  return null;
+}
+
+function disconnect() {
+  sessionGen++;
+  if (stopListener) { try { stopListener(); } catch (_) {} stopListener = null; }
+  if (protectionTimer) { clearInterval(protectionTimer); protectionTimer = null; }
+  api = null;
+  botID = null;
+  status.botID = null;
+  status.wing = null;
+}
+
+function connect() {
+  disconnect();
+  const gen = sessionGen;
+
+  if (!panel.botPower) { status.state = "stopped"; return; }
+
+  const picked = pickAppState();
+  if (!picked) { status.state = "no_cookies"; return; }
+
+  status.state = "connecting";
 
   login(
-    { appState },
+    { appState: picked.appState },
     {
       online: true,
       updatePresence: true,
@@ -503,17 +618,20 @@ async function startBot() {
       randomUserAgent: false
     },
     (err, loggedApi) => {
+      if (gen !== sessionGen) return;
       if (err) {
-        console.error("فشل تسجيل الدخول:", err.message || err);
+        status.state = "error";
+        pushError("فشل تسجيل الدخول: " + (err.message || err.error || JSON.stringify(err)));
         return;
       }
 
       api = loggedApi;
       botID = String(api.getCurrentUserID());
+      status.state = "connected";
+      status.botID = botID;
+      status.wing = picked.wing ? picked.wing.id : null;
 
-      // تحديد المطور الأساسي في أول تشغيل فقط.
       const configuredOwner = String(CONFIG.ownerId || "").trim();
-
       if (configuredOwner) {
         db.rootDeveloper = configuredOwner;
         uniquePush(db.developers, configuredOwner);
@@ -523,34 +641,132 @@ async function startBot() {
       } else if (!db.rootDeveloper) {
         db.rootDeveloper = db.developers[0];
       }
-
       saveDB();
 
-      console.log("==================================");
-      console.log("Goddess Messenger يعمل الآن");
-      console.log("Bot ID:", botID);
-      console.log("Root developer:", db.rootDeveloper);
-      console.log("==================================");
+      console.log("Goddess Messenger يعمل الآن | Bot ID:", botID);
 
-      setInterval(() => {
-        checkProtections().catch(err => {
-          console.error("[PROTECTION LOOP]", err.message || err);
-        });
+      protectionTimer = setInterval(() => {
+        checkProtections().catch(e => console.error("[PROTECTION LOOP]", e.message || e));
       }, CHECK_INTERVAL);
 
-      api.listenMqtt((listenError, event) => {
+      Promise.resolve(api.listenMqtt((listenError, event) => {
+        if (gen !== sessionGen) return;
         if (listenError) {
-          console.error("[MQTT]", listenError.message || listenError);
+          pushError("MQTT: " + (listenError.message || listenError));
           return;
         }
-
-        handleMessage(event).catch(err => {
-          console.error("[MESSAGE]", err.message || err);
-        });
-      });
+        handleMessage(event).catch(e => console.error("[MESSAGE]", e.message || e));
+      })).then(emitter => {
+        if (gen !== sessionGen) { try { emitter && emitter.stop && emitter.stop(); } catch (_) {} return; }
+        if (emitter && typeof emitter.stop === "function") stopListener = () => emitter.stop();
+      }).catch(e => pushError("MQTT: " + (e.message || e)));
     }
   );
 }
+
+function publicState() {
+  return {
+    botPower: panel.botPower,
+    developers: panel.developers,
+    admins: panel.admins,
+    wings: panel.wings.map(w => ({
+      id: w.id, name: w.name, tag: w.tag, enabled: w.enabled, hasCookies: Boolean(w.cookies.trim())
+    })),
+    status
+  };
+}
+
+function applyPanelUpdate(body) {
+  const before = JSON.stringify([panel.botPower, panel.wings.map(w => [w.enabled, w.cookies])]);
+
+  if (typeof body.botPower === "boolean") panel.botPower = body.botPower;
+  if (Array.isArray(body.developers)) panel.developers = getIDs(body.developers);
+  if (Array.isArray(body.admins)) panel.admins = getIDs(body.admins);
+
+  if (Array.isArray(body.wings)) {
+    for (const w of body.wings) {
+      const target = panel.wings[Number(w && w.id) - 1];
+      if (!target) continue;
+      if (typeof w.name === "string") target.name = w.name.slice(0, 60);
+      if (typeof w.tag === "string") target.tag = w.tag.slice(0, 60);
+      if (typeof w.enabled === "boolean") target.enabled = w.enabled;
+      if (typeof w.cookies === "string" && w.cookies.trim()) target.cookies = w.cookies.trim();
+      if (w.clearCookies === true) target.cookies = "";
+    }
+  }
+
+  savePanel();
+
+  const after = JSON.stringify([panel.botPower, panel.wings.map(w => [w.enabled, w.cookies])]);
+  if (before !== after || body.reconnect === true) connect();
+}
+
+const failedLogins = new Map();
+
+function authorized(req) {
+  const given = String(req.headers["x-panel-key"] || "");
+  const a = crypto.createHash("sha256").update(given).digest();
+  const b = crypto.createHash("sha256").update(PANEL_PASSWORD).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", chunk => {
+      data += chunk;
+      if (data.length > 2 * 1024 * 1024) { reject(new Error("too large")); req.destroy(); }
+    });
+    req.on("end", () => {
+      try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); }
+    });
+  });
+}
+
+function json(res, code, obj) {
+  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(obj));
+}
+
+http.createServer(async (req, res) => {
+  const url = (req.url || "/").split("?")[0];
+
+  try {
+    if (url === "/health") { res.writeHead(200); return res.end("ok"); }
+
+    if (url.startsWith("/api/")) {
+      const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "").split(",")[0].trim();
+      const rec = failedLogins.get(ip) || { n: 0, t: Date.now() };
+      if (Date.now() - rec.t > 60000) { rec.n = 0; rec.t = Date.now(); }
+      if (rec.n >= 8) return json(res, 429, { error: "محاولات كثيرة، انتظر دقيقة" });
+
+      if (!authorized(req)) {
+        rec.n++;
+        failedLogins.set(ip, rec);
+        return json(res, 401, { error: "كلمة سر خطأ" });
+      }
+
+      if (url === "/api/state" && req.method === "GET") return json(res, 200, publicState());
+
+      if (url === "/api/state" && req.method === "POST") {
+        applyPanelUpdate(await readBody(req));
+        return json(res, 200, publicState());
+      }
+
+      return json(res, 404, { error: "not found" });
+    }
+
+    fs.readFile(path.join(__dirname, "angela_25_wings_panel.html"), (e, data) => {
+      if (e) { res.writeHead(500); return res.end("panel missing"); }
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(data);
+    });
+  } catch (err) {
+    json(res, 400, { error: String(err.message || err) });
+  }
+}).listen(process.env.PORT || 8080, "0.0.0.0", () => {
+  console.log("Panel listening on", process.env.PORT || 8080);
+});
 
 process.on("uncaughtException", err => {
   console.error("[FATAL]", err.message || err);
@@ -560,17 +776,6 @@ process.on("unhandledRejection", err => {
   console.error("[PROMISE]", err && (err.message || err));
 });
 
-// خادم الواجهة: يقدّم لوحة التحكم على PORT (Railway) أو 8080.
-require("http").createServer((req, res) => {
-  const url = (req.url || "/").split("?")[0];
-  if (url === "/health") { res.writeHead(200); return res.end("ok"); }
-  fs.readFile(path.join(__dirname, "angela_25_wings_panel.html"), (e, data) => {
-    if (e) { res.writeHead(500); return res.end("panel missing"); }
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(data);
-  });
-}).listen(process.env.PORT || 8080, "0.0.0.0", () => {
-  console.log("Panel listening on", process.env.PORT || 8080);
-});
-
-startBot();
+loadDB();
+loadPanel();
+connect();
